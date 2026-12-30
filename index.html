@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Moss &amp; Mortar — The Blighted Orchard</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="game-wrap">
+    <canvas id="game-canvas" width="960" height="640"></canvas>
+  </div>
+
+  <!-- Top HUD -->
+  <div id="hud-top">
+    <div class="hud-pill">
+      <b id="hud-day">Spring · Day 1</b>
+      <span id="hud-clock">6:30 AM</span>
+      <span id="hud-weather">Clear Sun</span>
+      <span id="hud-location">Brackenroot Estate</span>
+    </div>
+    <div class="hud-pill">
+      <span><b id="hud-gold">160g</b></span>
+      <span>Soil <b id="hud-vit">Tier 0/4</b></span>
+      <span class="tag heritage" id="hud-align">Blended</span>
+      <div class="energy-wrap" title="Stamina">
+        <div id="energy-fill" style="width:100%"></div>
+      </div>
+      <span id="energy-text" class="small">100/100</span>
+    </div>
+    <div class="hud-actions">
+      <button class="btn small" id="btn-inv">Bag [I]</button>
+      <button class="btn small" id="btn-craft">Craft [C]</button>
+      <button class="btn small" id="btn-journal">Journal [J]</button>
+      <button class="btn small" id="btn-map">Map [M]</button>
+      <button class="btn small" id="btn-settings">Menu</button>
+    </div>
+  </div>
+
+  <!-- Bottom Hotbar -->
+  <div id="hud-bottom">
+    <div id="hotbar"></div>
+    <div class="controls-hint">
+      WASD/Arrows Move · Space/Click Use Tool · E Interact · 1–8 Hotbar · I Bag · C Craft · J Journal · M Map
+    </div>
+  </div>
+
+  <div id="toast"></div>
+
+  <!-- Modal Container -->
+  <div id="modal-backdrop" class="hidden">
+    <div id="modal-card">
+      <div class="modal-head">
+        <h3 id="modal-title">Title</h3>
+        <button class="btn small" id="modal-close">✕</button>
+      </div>
+      <div id="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Title Screen -->
+  <div id="title-screen">
+    <div class="title-card">
+      <div class="title-kicker">Oakhaven Valley · Cozy Life-Sim RPG</div>
+      <h1>Moss &amp; Mortar</h1>
+      <div class="title-sub">The Blighted Orchard</div>
+      <p class="title-desc">
+        A burnt-out city botanist buys a neglected terraced estate beside a broken Clocktower Conservatory.
+        No cartoon villains—just a valley caught between <b>Old Guard</b> folklore and <b>New Wave</b> glass-and-rail.
+        Decode Ambered Seeds, restore the four seasonal wings, and wake the Sundial Tree.
+      </p>
+      <div class="title-btns">
+        <button class="btn primary" id="btn-new-game">New Valley</button>
+        <button class="btn gold" id="btn-continue">Continue Save</button>
+        <button class="btn" id="btn-backup">Load Backup Day</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Classic script loading so the game runs from file:// OR http:// with zero build step -->
+  <script src="data/strings.js"></script>
+  <script src="data/catalog.js"></script>
+  <script src="src/audio.js"></script>
+  <script src="src/sprites.js"></script>
+  <script src="src/materials.js"></script>
+  <script src="src/particles.js"></script>
+  <script src="src/state.js"></script>
+  <script src="src/maps.js"></script>
+  <script src="src/world_draw.js"></script>
+  <script src="src/post_gl.js"></script>
+  <script src="src/renderer.js"></script>
+  <script src="src/engine.js"></script>
+  <script src="src/ui.js"></script>
+  <script>
+    (function () {
+      const canvas = document.getElementById('game-canvas');
+      const titleScreen = document.getElementById('title-screen');
+      const btnContinue = document.getElementById('btn-continue');
+      const btnBackup = document.getElementById('btn-backup');
+
+      btnContinue.disabled = !MM.State.hasSave(false);
+      btnBackup.disabled = !MM.State.hasSave(true);
+
+      MM.Engine.init(canvas, {
+        onUpdateHud: MM.UI.updateHud,
+        onOpenModal: MM.UI.openModal,
+        onNotify: MM.UI.notify
+      });
+
+      function launch(state) {
+        titleScreen.classList.add('hidden');
+        MM.Engine.start(state);
+        if (!state.introSeen) MM.UI.openModal('intro');
+      }
+
+      // Optional URL preview params for automated testing (normal launch shows title screen)
+      const params = new URLSearchParams(location.search);
+      if (params.get('autostart') === '1') {
+        const s = MM.State.createNewState();
+        s.introSeen = true;
+        if (params.get('map')) s.mapId = params.get('map');
+        if (params.get('time')) s.timeMinutes = Number(params.get('time'));
+        if (params.get('season')) {
+          const si = MM.SEASONS.indexOf(params.get('season'));
+          if (si >= 0) s.seasonIndex = si;
+        }
+        if (params.get('tier')) {
+          const t = Number(params.get('tier'));
+          ['spring','summer','autumn','winter'].slice(0, t).forEach(w => { s.wings[w].restored = true; });
+        }
+        if (params.get('px')) s.px = Number(params.get('px')) * 32;
+        if (params.get('py')) s.py = Number(params.get('py')) * 32;
+        if (params.get('weather')) s.weather = params.get('weather');
+        if (params.get('stage')) MM.Engine.settings.renderStage = Number(params.get('stage'));
+        if (params.get('gfx')) MM.Engine.settings.gfxQuality = params.get('gfx');
+        if (params.get('ripple') === '1') {
+          MM.Particles.addRipple(22.5 * 32, 14.5 * 32, 1.35);
+          MM.Particles.addRipple(22.5 * 32, 14.5 * 32, 0.9);
+          MM.Particles.sys.ripples[0].age = 0.5;
+          MM.Particles.sys.ripples[1].age = 0.15;
+        }
+        titleScreen.classList.add('hidden');
+        MM.Engine.start(s);
+      }
+
+      document.getElementById('btn-new-game').onclick = () => {
+        MM.Audio.unlock();
+        launch(MM.State.createNewState());
+      };
+      btnContinue.onclick = () => {
+        const s = MM.State.loadGame(false);
+        if (s) { MM.Audio.unlock(); launch(s); }
+      };
+      btnBackup.onclick = () => {
+        const s = MM.State.loadGame(true);
+        if (s) { MM.Audio.unlock(); launch(s); }
+      };
+
+      document.getElementById('modal-close').onclick = MM.UI.closeModal;
+      document.getElementById('btn-inv').onclick = () => MM.UI.openModal('inventory');
+      document.getElementById('btn-craft').onclick = () => MM.UI.openModal('craft');
+      document.getElementById('btn-journal').onclick = () => MM.UI.openModal('journal');
+      document.getElementById('btn-map').onclick = () => MM.UI.openModal('map');
+      document.getElementById('btn-settings').onclick = () => MM.UI.openModal('settings');
+    })();
+  </script>
+</body>
+</html>
